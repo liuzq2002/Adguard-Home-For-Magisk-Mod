@@ -4,3 +4,9 @@ redir_port=5591
 
 # 代理订阅链接（在引号内填入你的订阅）
 PROXY_URL=" "
+
+# IPv6 DNS 拦截：1=拦截 IPv6 的 53 端口，强制 DNS 回退 IPv4 交给 AdGuardHome 过滤；
+# 0=放行（默认）。设备没有 IPv6 nat 表，无法把 IPv6 DNS 重定向给 AdGuardHome，
+# 拦截后只拿到 IPv6 DNS 的应用不会回退 IPv4，会直接无法解析
+# （本项无需重启，iptables.sh 守护循环每 5 秒读取一次）
+ipv6_dns_block=0

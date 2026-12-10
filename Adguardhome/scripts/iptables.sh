@@ -43,8 +43,13 @@ rebuild_rules() {
     iptables -w 2 -A OUTPUT -p udp --dport 853 -j DROP
     ip6tables -w 2 -A OUTPUT -p tcp --dport 853 -j DROP
     ip6tables -w 2 -A OUTPUT -p udp --dport 853 -j DROP
-    ip6tables -w 2 -A OUTPUT -p udp --dport 53 -j DROP
-    ip6tables -w 2 -A OUTPUT -p tcp --dport 53 -j DROP
+    # IPv6 的 53 端口默认放行：设备没有 IPv6 nat 表，无法把 IPv6 DNS 重定向给 AdGuardHome，
+    # 拦截后只拿到 IPv6 DNS 的应用不会回退 IPv4，会直接无法解析（ipv6_dns_block=1 可恢复拦截）
+    [ -z "$ipv6_dns_block" ] && ipv6_dns_block=0
+    if [ "$ipv6_dns_block" = "1" ]; then
+        ip6tables -w 2 -A OUTPUT -p udp --dport 53 -j DROP
+        ip6tables -w 2 -A OUTPUT -p tcp --dport 53 -j DROP
+    fi
 
 # 刷新网络（开关飞行模式）
     for s in 1 0; do
@@ -56,6 +61,7 @@ rebuild_rules() {
 # 规则守护循环
 while true; do
     . "$AGH_DIR/scripts/config.prop"
+    [ -z "$ipv6_dns_block" ] && ipv6_dns_block=0
     need_restart=0
     agh_running || need_restart=1
     need_fix=0
@@ -65,8 +71,18 @@ while true; do
     iptables -w 2 -C OUTPUT -p udp --dport 853 -j DROP || need_fix=1
     ip6tables -w 2 -C OUTPUT -p tcp --dport 853 -j DROP || need_fix=1
     ip6tables -w 2 -C OUTPUT -p udp --dport 853 -j DROP || need_fix=1
-    ip6tables -w 2 -C OUTPUT -p udp --dport 53 -j DROP || need_fix=1
-    ip6tables -w 2 -C OUTPUT -p tcp --dport 53 -j DROP || need_fix=1
+    if [ "$ipv6_dns_block" = "1" ]; then
+        ip6tables -w 2 -C OUTPUT -p udp --dport 53 -j DROP || need_fix=1
+        ip6tables -w 2 -C OUTPUT -p tcp --dport 53 -j DROP || need_fix=1
+    else
+        # 清除旧版本残留的 IPv6 53 DROP（只删不重建，不触发飞行模式刷新）
+        while ip6tables -w 2 -C OUTPUT -p udp --dport 53 -j DROP 2>/dev/null; do
+            ip6tables -w 2 -D OUTPUT -p udp --dport 53 -j DROP || break
+        done
+        while ip6tables -w 2 -C OUTPUT -p tcp --dport 53 -j DROP 2>/dev/null; do
+            ip6tables -w 2 -D OUTPUT -p tcp --dport 53 -j DROP || break
+        done
+    fi
     [ $need_restart -eq 1 ] && start_agh
     [ $need_restart -eq 1 ] || [ $need_fix -eq 1 ] && rebuild_rules
     sleep 5

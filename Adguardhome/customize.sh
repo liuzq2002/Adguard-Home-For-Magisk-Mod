@@ -33,7 +33,7 @@ done
 # 检查并停止运行中的进程
 if [ -d "$AGH_DIR" ]; then
 i18n_print "- Stopping AdGuardHome and its additional processes" "- 正在终止AdGuardHome及附加进程"
-for i in 1 2; do
+while true; do
     found=0
     for p in /proc/[0-9]*; do
         IFS= read -r cmd < "$p/cmdline"
@@ -52,7 +52,7 @@ fi
 # 删除被锁定的残留文件
 [ -f "$AGH_DIR/scripts/NoAdsService.sh" ] && {
     i18n_print "- Removing locked residual files" "- 正在删除被锁定的残留文件"
-    local c=0 u=0 p;while IFS= read -r p;do [ -n "$p" ]&&[ -e "$p" ]&&while IFS= read -r f;do c=$((c+1));if [ -d "$f" ];then lsattr -d "$f" |grep -q "i-"&&{ chattr -i "$f";rmdir "$f"&&u=$((u+1));} else lsattr "$f" |grep -q "i-"&&{ chattr -i "$f";rm -f "$f";u=$((u+1));};fi;done< <(find "$p" \( -type f -o -type d \));done< <(grep 'block_ad' "$AGH_DIR/scripts/NoAdsService.sh"|grep -o '".*"'|tr -d '"')
+    c=0 u=0; _traverse() { if [ -f "$1" ]; then chattr -i "$1"; rm -f "$1"; c=$((c+1)); u=$((u+1)); elif [ -d "$1" ]; then for f in "$1"/*; do [ -e "$f" ] && _traverse "$f"; done; chattr -i "$1"; rmdir "$1" && c=$((c+1)) && u=$((u+1)); fi; }; while IFS= read -r line; do case "$line" in *block_ad*) path="${line#*\"}"; path="${path%%\"*}"; [ -n "$path" ] && [ -e "$path" ] && _traverse "$path";; esac; done < "$AGH_DIR/scripts/NoAdsService.sh"
     i18n_print "- Removed $u locked files out of $c scanned items" "- 从 $c 个文件中删除了 $u 个锁定文件"
 }
 

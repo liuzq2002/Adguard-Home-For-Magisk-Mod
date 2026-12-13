@@ -4,7 +4,7 @@ CONFIG_FILE="$(dirname "$0")/config.prop"
 LOCAL_DNS="127.0.0.1:${redir_port}"
 
 # 防止重复启动
-[ $(pgrep -f "$0" | wc -l) -gt 1 ] && exit
+for p in /proc/[0-9]*; do [ "$p" = "/proc/$$" ] && continue; c=; IFS= read -r c < "$p/cmdline"; case "$c" in *"$0"*) exit;; esac; done
 
 # 在这里添加需要处理的配置文件
 # 格式: "配置文件路径|服务重启命令"
@@ -27,20 +27,38 @@ restart_service() {
     done
 }
 
-# 检查是否是标准情况 
+# 检查是否是标准情况
+pats=
+for p in $ALL_SECTIONS; do pats="$pats${pats:+|}${p}*"; done
+eval "is_sec() { case \"\$1\" in $pats) return 0 ;; esac; return 1; }"
 is_standard_config() {
-    [ -f "$1" ] || return 1
-    [ -z "$PROXY_URL" ] || grep -qF "$PROXY_URL" "$1" || return 1
-    grep -q "^[[:space:]]*dns:" "$1" && grep -q "^[[:space:]]*enhanced-mode:[[:space:]]*redir-host" "$1" || return 1
-    for section in $ALL_SECTIONS; do
-        grep -q "^[[:space:]]*['\"]*${section}" "$1" || continue
-        section_content=$(sed -n "/^[[:space:]]*['\"]*${section}/,/^[^[:space:]#]/p" "$1")
-        has_local_dns=$(echo "$section_content" | grep -c "^[[:space:]]*-[[:space:]]*$LOCAL_DNS")
-        other_dns=$(echo "$section_content" | grep "^[[:space:]]*- " | grep -v "^[[:space:]]*- *#" | grep -v "$LOCAL_DNS" | wc -l)
-        commented_local_dns=$(echo "$section_content" | grep -c "^[[:space:]]*#.*-[[:space:]]*$LOCAL_DNS")
-        [ $commented_local_dns -gt 0 ] && return 1
-        [ $has_local_dns -eq 0 ] || [ $other_dns -gt 0 ] && return 1
-    done
+    f=$1
+    [ -f "$f" ] || return 1
+    hd=0; hr=0; hu=0; ins=0; ok=1; loc=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        [ -z "$PROXY_URL" ] || case "$line" in *"$PROXY_URL"*) hu=1 ;; esac
+        case "$line" in *"enhanced-mode:"*"redir-host"*) hr=1 ;; esac
+        case "$line" in
+            " "*|"	"*|"#"*|"")
+                if [ "$ins" = 1 ]; then
+                    case "$line" in
+                        "#"*|" "*"#"*) case "$line" in *"$LOCAL_DNS"*) ok=0 ;; esac ;;
+                        *"-"*"$LOCAL_DNS"*) loc=1 ;;
+                        *"- "*) ok=0 ;;
+                    esac
+                    continue
+                fi
+                case "$line" in *:) r=${line#"${line%%[! 	]*}"}; r=${r#\"}; r=${r#\'}; r=${r%\"}; r=${r%\'}; is_sec "$r" && ins=1 ;; esac
+                continue ;;
+        esac
+        [ "$ins" = 1 ] && { [ "$loc" = 1 ] || ok=0; ins=0; loc=0; }
+        case "$line" in dns:*) hd=1 ;; esac
+        r=${line#\"}; r=${r#\'}; r=${r%\"}; r=${r%\'}
+        is_sec "$r" && ins=1
+    done < "$f"
+    [ "$ins" = 1 ] && [ "$loc" = 0 ] && ok=0
+    [ "$hd" = 1 ] && [ "$hr" = 1 ] && [ "$ok" = 1 ] || return 1
+    [ -z "$PROXY_URL" ] || [ "$hu" = 1 ] || return 1
     return 0
 }
 
@@ -55,7 +73,7 @@ clean_config() {
 # 通用配置文件处理
 process_config() {
     is_standard_config "$1" && return 1
-    local modified=0
+    modified=0
     [ -z "$PROXY_URL" ] || grep -qF "$PROXY_URL" "$1" || {
         sed -i "/proxy-providers:/,/url:/{s|^\([[:space:]]*\)url:.*|\1url: \"${PROXY_URL//&/\\&}\"|}" "$1" && modified=1
     }

@@ -2,7 +2,7 @@
 AGH_DIR="/data/adb/agh"
 
 # 防止重复启动
-[ $(pgrep -f "$0" | wc -l) -gt 1 ] && exit
+for p in /proc/[0-9]*; do [ "$p" = "/proc/$$" ] && continue; c=; IFS= read -r c < "$p/cmdline"; case "$c" in *"$0"*) exit;; esac; done
 
 # 定义变量并积累数组
 block_ad(){ [ -e "$1" ] && e="$e $1"; }
@@ -39,7 +39,8 @@ while :;do
     
     # 网易云音乐
     block_ad "/data/media/0/Android/data/com.netease.cloudmusic/cache/Ad"
-    block_ad "/data/data/com.netease.cloudmusic/cache/MusicWebApp"    
+    block_ad "/data/data/com.netease.cloudmusic/cache/MusicWebApp"
+    block_ad "/data/data/com.netease.cloudmusic/shared_prefs/ad.xml"
     
     # 大麦App
     block_ad "/data/data/cn.damai/files/ad_dir"
@@ -213,6 +214,13 @@ while :;do
    block_ad "/data/media/0/com.luna.music/cache/image_commercial_cache"
    block_ad "/data/media/0/com.luna.music/cache/pangle_com.byted.pangle"
    block_ad "/data/media/0/com.luna.music/files/splashCache"
+   
+   # 小猿搜题
+   block_ad "/data/media/0/Android/data/com.fenbi.android.solar/cache/glide"
+   block_ad "/data/media/0/Android/data/com.fenbi.android.solar/files/presentImage"
+   
+   # 努比亚云控
+   block_ad "data/system/cube"
    
 # 广告过滤核心函数
 [ -n "$e" ]&&lsattr -d $e|while read -r a p;do case "$a" in *i*)continue;;esac;[ -d "$p" ]&&(rm -rf "$p"&&mkdir -p "$p")&&chattr +i "$p"&&continue;[ -f "$p" ]&&> "$p"&&chattr +i "$p";done

@@ -1,6 +1,9 @@
 # 注：以下修改后必须重启生效
 # AdGuardHome DNS 重定向端口
-redir_port=5591
+redir_port=31587
+
+# SNI 队列号
+sni_ports="443,8443,80,8080"
 
 # 代理订阅链接（在引号内填入你的订阅）
 PROXY_URL=" "

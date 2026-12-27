@@ -20,12 +20,11 @@ agh_running() {
 
 # 启动AdGuardHome
 start_agh() {
-    {
-        case "$(getprop persist.sys.locale)" in
-            zh*) echo "$(date '+%F %T') AdGuardHome 进程丢失，正在重启..." ;;
-            *)   echo "$(date '+%F %T') AdGuardHome process lost, restarting..." ;;
-        esac
-    } >> "$MAIN_LOG"
+    case "$(getprop persist.sys.locale)" in
+        zh*) msg="进程丢失，正在重启..." ;;
+        *)   msg="process lost, restarting..." ;;
+    esac
+    echo "$(date '+%F %T') AdGuardHome $msg" >> "$MAIN_LOG"
     export SSL_CERT_DIR="/system/etc/security/cacerts/"
     "$AGH_DIR/bin/AdGuardHome" --no-check-update --crash-log "$AGH_DIR/crash.log" --logfile discard &
 }
@@ -39,43 +38,44 @@ ensure_out_rule() {
     $cmd -w 2 -A OUTPUT "$@"
 }
 
-# SNI队列规则：只放行回环，其余指定端口的TCP数据包送入AdGuardHome的NFQUEUE
-rebuild_sni() {
-    iptables -w 2 -t filter -N AGH_SNI
-    iptables -w 2 -t filter -F AGH_SNI
-    iptables -w 2 -t filter -A AGH_SNI -m owner --uid-owner 0 --gid-owner 9000 -j RETURN
-    iptables -w 2 -t filter -A AGH_SNI -o lo -j RETURN
-    oldifs=$IFS; IFS=', '
-    for port in $sni_ports; do
-        [ -n "$port" ] || continue
-        iptables -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
-            --tcp-flags ALL ACK -j RETURN
-        iptables -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
-            --tcp-flags SYN,FIN,RST NONE \
-            -j NFQUEUE --queue-num "$sni_queue" --queue-bypass
+# 从 OUTPUT 里删除某条规则（可删除多条残留）
+remove_out_rule() {
+    cmd=$1; shift
+    while $cmd -w 2 -C OUTPUT "$@"; do
+        $cmd -w 2 -D OUTPUT "$@" || break
     done
-    IFS=$oldifs
-    iptables -w 2 -t filter -C OUTPUT -j AGH_SNI || \
-        iptables -w 2 -t filter -I OUTPUT 1 -j AGH_SNI
-    ip6tables -w 2 -t filter -N AGH_SNI
-    ip6tables -w 2 -t filter -F AGH_SNI
-    ip6tables -w 2 -t filter -A AGH_SNI -m owner --uid-owner 0 --gid-owner 9000 -j RETURN
-    ip6tables -w 2 -t filter -A AGH_SNI -o lo -j RETURN
-    oldifs=$IFS; IFS=', '
-    for port in $sni_ports; do
-        [ -n "$port" ] || continue
-        ip6tables -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
-            --tcp-flags ALL ACK -j RETURN
-        ip6tables -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
-            --tcp-flags SYN,FIN,RST NONE \
-            -j NFQUEUE --queue-num "$sni_queue" --queue-bypass
-    done
-    IFS=$oldifs
-    ip6tables -w 2 -t filter -C OUTPUT -j AGH_SNI || \
-        ip6tables -w 2 -t filter -I OUTPUT 1 -j AGH_SNI
 }
 
-# IPv6 DNS队列规则：只放行回环，其余53端口数据包送入DNS队列（dns_queue_num=0时REJECT）
+# SNI队列规则：只放行回环，其余指定端口的TCP数据包送入AdGuardHome的NFQUEUE
+rebuild_sni() {
+    for cmd in iptables ip6tables; do
+        $cmd -w 2 -t filter -N AGH_SNI
+        $cmd -w 2 -t filter -F AGH_SNI
+        $cmd -w 2 -t filter -A AGH_SNI -m owner --uid-owner 0 --gid-owner 9000 -j RETURN
+        $cmd -w 2 -t filter -A AGH_SNI -o lo -j RETURN
+        oldifs=$IFS; IFS=', '
+        for port in $sni_ports; do
+            [ -n "$port" ] || continue
+            $cmd -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
+                --tcp-flags ALL ACK -j RETURN
+            $cmd -w 2 -t filter -A AGH_SNI -p tcp --dport "$port" \
+                --tcp-flags SYN,FIN,RST NONE \
+                -j NFQUEUE --queue-num "$sni_queue" --queue-bypass
+        done
+        IFS=$oldifs
+        oldifs=$IFS; IFS=', '
+        for port in $sni_ports; do
+            [ -n "$port" ] || continue
+            $cmd -w 2 -t filter -A AGH_SNI -p udp --dport "$port" \
+                -j NFQUEUE --queue-num "$sni_queue" --queue-bypass
+        done
+        IFS=$oldifs
+        $cmd -w 2 -t filter -C OUTPUT -j AGH_SNI || \
+            $cmd -w 2 -t filter -I OUTPUT 1 -j AGH_SNI
+    done
+}
+
+# IPv6 DNS队列规则：只放行回环，其余53端口数据包送入DNS队列
 rebuild_dns6() {
     ip6tables -w 2 -N ADGUARD6_DNS
     ip6tables -w 2 -F ADGUARD6_DNS
@@ -105,7 +105,7 @@ rebuild_rules() {
     iptables -w 2 -t nat -A ADGUARD -p tcp --dport 53 -j REDIRECT --to-ports "$redir_port"
     ensure_out_rule iptables -p tcp --dport 853 -j REJECT
     ensure_out_rule iptables -p udp --dport 853 -j REJECT --reject-with icmp-port-unreachable
-    ensure_out_rule iptables -p udp --dport 443 -j REJECT --reject-with icmp-port-unreachable
+    remove_out_rule iptables -p udp --dport 443 -j REJECT --reject-with icmp-port-unreachable
     ip6tables -w 2 -N ADGUARD6
     ip6tables -w 2 -C OUTPUT -j ADGUARD6 || \
         ip6tables -w 2 -I OUTPUT 1 -j ADGUARD6
@@ -113,7 +113,6 @@ rebuild_rules() {
     ip6tables -w 2 -I ADGUARD6 1 -m owner --uid-owner 0 --gid-owner 9000 -j RETURN
     ip6tables -w 2 -A ADGUARD6 -p tcp --dport 853 -j REJECT
     ip6tables -w 2 -A ADGUARD6 -p udp --dport 853 -j REJECT --reject-with icmp6-port-unreachable
-    ip6tables -w 2 -A ADGUARD6 -p udp --dport 443 -j REJECT --reject-with icmp6-port-unreachable
     rebuild_dns6
     rebuild_sni
     for s in 1 0; do
@@ -141,14 +140,24 @@ $filter_rules
 $filter_rules6
 EOF
 }
+load_queues() {
+    sni_queue=
+    dns_queue=
+    while IFS= read -r l; do
+        set -- $l
+        case "${1:-}" in
+            dns_queue_num:*) dns_queue=${2:-${1#*:}} ;;
+            queue_num:*)     sni_queue=${2:-${1#*:}} ;;
+        esac
+    done < "$AGH_DIR/bin/AdGuardHome.yaml"
+    case "$sni_queue" in *[!0-9]*) sni_queue= ;; esac
+    case "$dns_queue" in *[!0-9]*) dns_queue= ;; esac
+}
 
 # 规则守护循环
 while true; do
     . "$AGH_DIR/scripts/config.prop"
-    sni_queue=$(sed -n 's/^[[:space:]]*queue_num:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-        "$AGH_DIR/bin/AdGuardHome.yaml" | head -n 1)
-    dns_queue=$(sed -n 's/^[[:space:]]*dns_queue_num:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-        "$AGH_DIR/bin/AdGuardHome.yaml" | head -n 1)
+    load_queues
     need_restart=0
     agh_running || need_restart=1
     need_fix=0

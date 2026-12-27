@@ -3,6 +3,7 @@
 
 [简体中文](README.md) | **English** 
 - Ad blocking via DNS request redirection/filtering is universal across modular Root managers
+- DNS, TLS SNI, plaintext HTTP Host, and QUIC Initial domain blocking; QUIC always reuses the same queue and rules and the existing `sni_ports` list
 - This project is permanently open-source and free without donations or its variants, and does not differentiate versions based on whether a donation is made
 - It achieves out-of-the-box ease of use; after flashing the module, you can use it by just following the tutorial for minor troubleshooting (no need to configure rules)
 - Built-in GOODBYEADS blocking rules and adds custom rules on top of them
@@ -43,6 +44,7 @@
 - If the ad cannot be blocked, clear all data for the app and try again.
 - Magisk users: Click the gear icon next to the module to access the Web UI manager
 - If using Clash Meta, disable system proxy in Network settings (tested and working)
+- QUIC: the module always sends the UDP packets of the existing `sni_ports` ports into the existing SNI queue, parses the QUIC Initial, and blocks by SNI; there is no extra QUIC port list, off mode, or fallback.
 - USTC Speedtest: [Jump to Tutorial](https://test.ustc.edu.cn)
 - Test if ad blocking is working properly (aim for ≥96%): [Jump to Tutorial](https://paileactivist.github.io/toolz/adblock.html)
 ## 🙏 Credits

@@ -2,6 +2,7 @@
 ## 近期有人用我的署名仿冒，请注意甄别（非liuzq2002 Github下载一律为仿冒）
  **简体中文** | [English](README.en.md)
 - 通过重定向过滤DNS请求+SNI阻断去告且带有模块系统的Root管理器通用
+- 支持 DNS、TLS SNI、明文 HTTP Host 与 QUIC Initial 的域名拦截；QUIC 固定复用 `sni_ports` 对应的同一条队列和同一套规则
 - 本项目自己定制了一个魔改核心，现在已开源并可以点此链接进行访问[点击跳转](https://github.com/liuzq2002/AdguardHome-Mod)
 - 规则已独立为规则仓库，模块依旧内置 [shiyi](https://github.com/liuzq2002/shiyi)
 - 本项目永久开源免费无捐赠及其变种，不以是否捐赠来区分版本
@@ -163,6 +164,7 @@ graph TD
 - 代理模块和代理软件不是同一个，是两个不同的概念
 - 代理软件教程：使用Chash Meta导致无法正常过滤的，可以去Chash Meta设置-网络中关闭系统代理
 - 代理模块教程：订阅链接只能填一个且在/data/adb/agh/scripts/config.prop中填入你的机场订阅保存重启即可自动兼容代理模块，剩下的交给模块自行处理就行
+- QUIC 教程：模块会固定把 `sni_ports` 对应端口的 UDP 包送进原有 SNI 队列，解析 QUIC Initial 并按 SNI 拦截；没有额外的 QUIC 端口列表、关闭或回退模式
 - 中国科学大学测速网：[点击跳转](https://test.ustc.edu.cn)
 - 测试广告拦截是否正常（达到96%或以上是正常）：[点击跳转](https://paileactivist.github.io/toolz/adblock.html)
 ## 🙏 鸣谢项目名单

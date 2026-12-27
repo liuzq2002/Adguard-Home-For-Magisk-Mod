@@ -82,6 +82,11 @@ mkdir -p "$AGH_DIR" "$BIN_DIR" "$SCRIPT_DIR" "$BACKUP_DIR"
 i18n_print "- Extracting AdGuardHome files" "- 正在解压 AdGuardHome 文件"
 unzip -o "$ZIPFILE" "scripts/*" -d "$AGH_DIR"
 unzip -o "$ZIPFILE" "bin/*" -d "$AGH_DIR"
+# 升级时保留原有配置；发布包里的 YAML 只用于首次安装。
+if [ -f "$BACKUP_DIR/AdGuardHome.yaml" ]; then
+  cp -f "$BACKUP_DIR/AdGuardHome.yaml" "$BIN_DIR/AdGuardHome.yaml"
+  i18n_print "- Preserved AdGuardHome.yaml from backup" "- 已从备份恢复 AdGuardHome.yaml"
+fi
 i18n_print "- Setting permissions" "- 设置权限"
 find "$AGH_DIR" -type d -exec chmod 0700 {} \;
 chmod +x "$BIN_DIR/AdGuardHome" 

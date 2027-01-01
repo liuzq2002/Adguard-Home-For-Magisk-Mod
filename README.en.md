@@ -6,7 +6,6 @@
 - DNS, TLS SNI, plaintext HTTP Host, and QUIC Initial domain blocking; QUIC always reuses the same queue and rules and the existing `sni_ports` list
 - This project is permanently open-source and free without donations or its variants, and does not differentiate versions based on whether a donation is made
 - It achieves out-of-the-box ease of use; after flashing the module, you can use it by just following the tutorial for minor troubleshooting (no need to configure rules)
-- Built-in GOODBYEADS blocking rules and adds custom rules on top of them
 - This project aims to replace traditional Hosts and deliver a better modern experience — with 'zero' ad leakage, high performance, and strong stealth
 - Please read the tutorial before requesting support. Click the link below to jump directly to the tutorial section: [Jump to Tutorial](https://github.com/liuzq2002/Adguard-Home-For-Magisk-Mod/blob/main/README.en.md#-tutorial--read-before-use)
 ## ⚠️ Risk Notice – Please Read
